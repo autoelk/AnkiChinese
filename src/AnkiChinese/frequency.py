@@ -1,4 +1,4 @@
-"""Offline BCC frequency estimates for characters and example words."""
+"""Offline frequencies for characters and example words."""
 
 import csv
 from functools import lru_cache
@@ -6,7 +6,6 @@ from pathlib import Path
 
 
 DATA_DIR = Path(__file__).parent / "data"
-SOURCES = (("dialogue", 0.7), ("multi_domain_total", 0.3))
 
 
 def read_counts(path):
@@ -24,31 +23,18 @@ def read_counts(path):
     return counts
 
 
-def blend_counts(sources):
-    """Normalize each full table before weighting; missing entries contribute zero."""
-    scores = {}
-    for counts, weight in sources:
-        total = sum(counts.values())
-        if total <= 0:
-            raise ValueError("Frequency totals must be positive")
-        for token, count in counts.items():
-            scores[token] = scores.get(token, 0.0) + weight * count / total * 1_000_000
-    return scores
-
-
 @lru_cache(maxsize=2)
 def load_frequencies(kind):
     if kind not in {"char", "word"}:
         raise ValueError("Frequency kind must be 'char' or 'word'")
-    return blend_counts(
-        (read_counts(DATA_DIR / ("bcc_{}_{}_freq.txt".format(source, kind))), weight)
-        for source, weight in SOURCES
-    )
+    counts = read_counts(DATA_DIR / f"bcc_multi_domain_total_{kind}_freq.txt")
+    total = sum(counts.values())
+    return {token: count / total * 1_000_000 for token, count in counts.items()}
 
 
 @lru_cache(maxsize=1)
 def load_char_freq_map():
-    """Return character -> (ordinal rank, blended occurrences per million)."""
+    """Return character -> (ordinal rank, occurrences per million)."""
     scores = load_frequencies("char")
     ordered = sorted(scores, key=lambda token: (-scores[token], token))
     return {token: (rank, scores[token]) for rank, token in enumerate(ordered, 1)}
