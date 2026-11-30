@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import os.path
+import re
 from contextlib import contextmanager
 
 from tqdm import tqdm
@@ -8,6 +9,14 @@ from tqdm import tqdm
 from . import export, scraper
 from .anki_connect import AnkiConnect, AnkiConnectError
 from .interface import Interface
+
+
+class PrettyTqdm(tqdm):
+    @staticmethod
+    def format_meter(n, total, elapsed, unit="it", **kwargs):
+        meter = tqdm.format_meter(n, total, elapsed, unit=unit, **kwargs)
+        escaped_unit = re.escape(unit)
+        return re.sub(rf"(?<=\d)({escaped_unit}/s|s/{escaped_unit})(?=\]$)", r" \1", meter)
 
 
 class CLI(Interface):
@@ -25,7 +34,7 @@ class CLI(Interface):
         return resp == "y" or resp == "yes"
 
     def start_pbar(self, num):
-        self.pbar = tqdm(total=num)
+        self.pbar = PrettyTqdm(total=num)
 
     async def step_pbar(self):
         self.pbar.update(1)
@@ -36,7 +45,7 @@ class CLI(Interface):
 
     @contextmanager
     def progress(self, label, total, unit):
-        with tqdm(desc=label, total=total, unit=unit, disable=total == 0) as bar:
+        with PrettyTqdm(desc=label, total=total, unit=unit, disable=total == 0) as bar:
             self.pbar = bar
             try:
                 yield bar.update
