@@ -160,7 +160,8 @@ def plan_update(results, notes, model_fields):
                 updated = {
                     name: value
                     for name, value in fields.items()
-                    if note.get("fields", {}).get(name, {}).get("value", "") != value
+                    if (name != "Formation" or value)
+                    and note.get("fields", {}).get(name, {}).get("value", "") != value
                 }
                 if updated:
                     updates.append((note["noteId"], updated))

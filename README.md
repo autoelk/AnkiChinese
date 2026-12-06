@@ -101,6 +101,10 @@ You can also update the imported deck directly: keep Anki open with AnkiConnect 
 
 Character definitions, pronunciations, and example candidates: [ArchChinese](https://www.archchinese.com/)
 
+AnkiChinese's application code is licensed under the [MIT License](LICENSE.txt).
+
+Character formation notes: [Make Me a Hanzi dictionary snapshot](https://github.com/skishore/makemeahanzi/blob/bddc96d41bef78427ed0e034e9f7e31d71fd1b92/dictionary.txt), by Shaunak Kishore and contributors. The bundled dictionary data is licensed under LGPL-3.0-or-later. See the [upstream notice](src/AnkiChinese/data/makemeahanzi-COPYING.txt), [LGPLv3](src/AnkiChinese/data/makemeahanzi-LGPL.txt), and [GPLv3](src/AnkiChinese/data/makemeahanzi-GPL-3.0.txt).
+
 HSK character recognition levels: [Official HSK syllabus](https://www.chinesetest.cn/HSK).
 
 Stroke order diagrams:

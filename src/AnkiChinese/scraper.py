@@ -13,6 +13,7 @@ from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from playwright.async_api import async_playwright
 
 from .frequency import load_char_freq_map, word_frequency
+from .formation import character_formation
 
 _HSK_LEVEL_MAP = None
 
@@ -93,7 +94,6 @@ def scrape_basic_info(soup, num_defs) -> dict:
             ", ".join(details.get("Definition", "").split(", ")[:num_defs])
         ),
         "Pinyin": details.get("Pinyin", ""),
-        "Formation": details.get("Formation", ""),
     }
     return info
 
@@ -175,6 +175,7 @@ def scrape_word(r, num_examples, num_defs, hanzi) -> tuple:
     info = dict()
     info["Hanzi"] = hanzi
     info.update(scrape_basic_info(soup, num_defs))
+    info["Formation"] = character_formation(hanzi)
     info["HSK"] = get_hsk_level(hanzi)
     info["Examples"] = scrape_example_words(soup, num_examples, num_defs)
     freq_rank, freq_per_million = get_frequency(hanzi)
