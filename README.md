@@ -2,6 +2,7 @@
 
 Generate [Anki](https://apps.ankiweb.net/) flashcards using a bundled Chinese–English dictionary.
 You can generate flashcards offline. Downloading uncached pronunciation audio requires internet access.
+AnkiChinese reuses cached audio with an MP3 header. For tones 1–4, it tries Audio-CMN, Purple Culture, then CC-CEDICT TTS. For neutral tones, it tries CC-CEDICT TTS first, followed by Purple Culture. Regenerate or update your deck to pick up newly downloaded clips.
 
 <div style="display:flex;">
   <table class="table">
@@ -111,5 +112,6 @@ Stroke order diagrams:
 
 Chinese audio:
 
-- Standard tones: [Yoyo Chinese](https://yoyochinese.com/chinese-learning-tools/Mandarin-Chinese-pronunciation-lesson/pinyin-chart-table)
-- Neutral tones: [Purple Culture](https://www.purpleculture.net/chinese_pinyin_chart/)
+- Mandarin syllable recordings: [Audio-CMN](https://github.com/hugolpz/audio-cmn), Chen Wang and Hugo Pierre Lopez, 2015, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- Synthetic pronunciations: [CC-CEDICT TTS](https://github.com/cjhoward/cedict-tts), Christopher J. Howard, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- Additional pronunciations: [Purple Culture](https://www.purpleculture.net/chinese_pinyin_chart/).

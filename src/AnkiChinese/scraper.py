@@ -1,5 +1,6 @@
 import asyncio
 import csv
+from io import BytesIO
 import os
 from pathlib import Path
 import re
@@ -17,6 +18,15 @@ from .frequency import load_char_freq_map, load_frequency_counts
 
 _HSK_LEVEL_MAP = None
 AUDIO_DIR = Path("ankichinese_audio")
+AUDIO_PREFIX = "ankichinese-"
+AUDIO_CMN = (
+    "https://raw.githubusercontent.com/hugolpz/audio-cmn/"
+    "f759a0f18f27690742957619e1248ed91e9b3f2c/64k/syllabs"
+)
+CEDICT_TTS = (
+    "https://raw.githubusercontent.com/cjhoward/cedict-tts/"
+    "0155512096a645dd0cfbd88f8d135648c7beb286/male"
+)
 
 
 def load_hsk_level_map() -> dict:
@@ -84,17 +94,63 @@ def audio_filename(entries):
     return ""
 
 
-def download_audio(file_path):
-    response = requests.get(
-        f"https://cdn.yoyochinese.com/audio/pychart/{file_path.name}", timeout=15
+def has_mp3_header(stream):
+    header = stream.read(10)
+    if len(header) < 10:
+        return False
+    if header.startswith(b"ID3"):
+        # The four ID3 size bytes store seven bits each.
+        size = 0
+        for byte in header[6:10]:
+            if byte & 0x80:
+                return False
+            size = (size << 7) | byte
+        footer_size = 10 if header[3] == 4 and header[5] & 0x10 else 0
+        stream.seek(10 + size + footer_size)
+        header = stream.read(10)
+
+    return (
+        len(header) == 10
+        and header[0] == 0xFF
+        and header[1] & 0xE0 == 0xE0
+        and header[1] & 0x18 != 0x08  # Reserved MPEG version
+        and header[1] & 0x06 == 0x02  # MPEG Layer III
+        and header[2] & 0xF0 not in (0, 0xF0)
+        and header[2] & 0x0C != 0x0C
     )
-    if response.status_code == 404:
-        response = requests.get(
-            f"https://www.purpleculture.net/mp3/{file_path.name}", timeout=15
-        )
-    response.raise_for_status()
-    if not response.content:
-        raise ValueError("The audio response was empty.")
+
+
+def cached_mp3(file_path):
+    try:
+        with file_path.open("rb") as stream:
+            return has_mp3_header(stream)
+    except OSError:
+        return False
+
+
+def audio_urls(filename):
+    purple_culture_url = f"https://www.purpleculture.net/mp3/{filename}"
+    tts_filename = "er5.mp3" if filename == "r5.mp3" else filename
+    tts_url = f"{CEDICT_TTS}/{tts_filename}"
+    if filename.endswith("5.mp3"):
+        return tts_url, purple_culture_url
+    return f"{AUDIO_CMN}/cmn-{filename}", purple_culture_url, tts_url
+
+
+def download_audio(filename, file_path):
+    errors = []
+    for url in audio_urls(filename):
+        try:
+            response = requests.get(url, timeout=15)
+            response.raise_for_status()
+        except requests.RequestException as error:
+            errors.append(str(error))
+            continue
+        if has_mp3_header(BytesIO(response.content)):
+            break
+        errors.append(f"Response from {url} is missing an MP3 audio header.")
+    else:
+        raise ValueError(" | ".join(errors))
 
     file_path.parent.mkdir(parents=True, exist_ok=True)
     stream = NamedTemporaryFile(dir=file_path.parent, delete=False)
@@ -166,22 +222,26 @@ async def main(
             results.append(info)
             filename = audio_filename(entries)
             if filename:
-                file_path = AUDIO_DIR / filename
-                if not file_path.is_file() or not file_path.stat().st_size:
-                    pending_audio.setdefault(file_path, []).append(info)
+                file_path = AUDIO_DIR / f"{AUDIO_PREFIX}{filename}"
+                if cached_mp3(file_path):
+                    info["Audio"] = f"[sound:{file_path.name}]"
+                elif cached_mp3(AUDIO_DIR / filename):
+                    info["Audio"] = f"[sound:{filename}]"
+                else:
+                    pending_audio.setdefault(filename, []).append(info)
                     continue
-                info["Audio"] = f"[sound:{filename}]"
             await interface.step_pbar()
 
-        async def fetch_audio(file_path):
+        async def fetch_audio(filename):
+            file_path = AUDIO_DIR / f"{AUDIO_PREFIX}{filename}"
             try:
                 await asyncio.get_running_loop().run_in_executor(
-                    None, download_audio, file_path
+                    None, download_audio, filename, file_path
                 )
-            except (requests.RequestException, OSError, ValueError) as error:
+            except (OSError, ValueError) as error:
                 interface.print(f"Audio unavailable for {file_path.name}: {error}")
-                return file_path, ""
-            return file_path, f"[sound:{file_path.name}]"
+                return filename, ""
+            return filename, f"[sound:{file_path.name}]"
 
         if pending_audio:
             async with aiometer.amap(
@@ -190,8 +250,8 @@ async def main(
                 max_at_once=requests_at_once,
                 max_per_second=requests_per_second,
             ) as downloads:
-                async for file_path, audio in downloads:
-                    for info in pending_audio[file_path]:
+                async for filename, audio in downloads:
+                    for info in pending_audio[filename]:
                         info["Audio"] = audio
                         await interface.step_pbar()
     finally:
