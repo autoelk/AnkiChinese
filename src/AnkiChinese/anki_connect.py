@@ -58,6 +58,12 @@ class AnkiConnect:
     def model_styling(self, model_name):
         return self.invoke("modelStyling", modelName=model_name) or {}
 
+    def media_filenames(self):
+        filenames = self.invoke("getMediaFilesNames", pattern="*")
+        if not isinstance(filenames, list) or any(not isinstance(name, str) for name in filenames):
+            raise AnkiConnectError("AnkiConnect returned an invalid media file list.")
+        return set(filenames)
+
     @staticmethod
     def _quote_search(value):
         return '"{}"'.format(value.replace("\\", "\\\\").replace('"', '\\"'))

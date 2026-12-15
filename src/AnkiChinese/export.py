@@ -1,6 +1,7 @@
 import genanki
 import csv
 import os
+from pathlib import Path
 import re as regex
 import base64
 import tempfile
@@ -37,33 +38,9 @@ def gen_csv(interface, results, output):
 
 
 def gen_model():
-    writing_front_html = open(get_full_path("card_template/writing/front.html"), "r")
-    writing_front = writing_front_html.read()
-    writing_front_html.close()
-    writing_back_html = open(get_full_path("card_template/writing/back.html"), "r")
-    writing_back = writing_back_html.read()
-    writing_back_html.close()
-
-    reading_front_html = open(get_full_path("card_template/reading/front.html"), "r")
-    reading_front = reading_front_html.read()
-    reading_front_html.close()
-    reading_traditional_front_html = open(
-        get_full_path("card_template/reading/traditional_front.html"), "r"
-    )
-    reading_traditional_front = reading_traditional_front_html.read()
-    reading_traditional_front_html.close()
-    reading_back_html = open(get_full_path("card_template/reading/back.html"), "r")
-    reading_back = reading_back_html.read()
-    reading_back_html.close()
-    reading_traditional_back_html = open(
-        get_full_path("card_template/reading/traditional_back.html"), "r"
-    )
-    reading_traditional_back = reading_traditional_back_html.read()
-    reading_traditional_back_html.close()
-
-    styles_css = open(get_full_path("card_template/styles.css"), "r")
-    styles = styles_css.read()
-    styles_css.close()
+    templates = Path(__file__).parent / "card_template"
+    writing = templates / "writing"
+    reading = templates / "reading"
 
     return genanki.Model(
         1354988330,
@@ -72,21 +49,21 @@ def gen_model():
         templates=[
             {
                 "name": "AnkiChinese Writing",
-                "qfmt": writing_front,
-                "afmt": writing_back,
+                "qfmt": (writing / "front.html").read_text(encoding="utf-8"),
+                "afmt": (writing / "back.html").read_text(encoding="utf-8"),
             },
             {
                 "name": "AnkiChinese Simplified Reading",
-                "qfmt": reading_front,
-                "afmt": reading_back,
+                "qfmt": (reading / "front.html").read_text(encoding="utf-8"),
+                "afmt": (reading / "back.html").read_text(encoding="utf-8"),
             },
             {
                 "name": "AnkiChinese Traditional Reading",
-                "qfmt": reading_traditional_front,
-                "afmt": reading_traditional_back,
+                "qfmt": (reading / "traditional_front.html").read_text(encoding="utf-8"),
+                "afmt": (reading / "traditional_back.html").read_text(encoding="utf-8"),
             }
         ],
-        css=styles,
+        css=(templates / "styles.css").read_text(encoding="utf-8"),
         sort_field_index=0,
     )
 
@@ -99,7 +76,7 @@ def gen_note(model, data):
     )
 
 
-def audio_files(results):
+def audio_files(results, *, existing_names=()):
     names = sorted({
         name
         for result in results
@@ -112,12 +89,12 @@ def audio_files(results):
     ]
     if invalid:
         raise ValueError("invalid audio filename(s): " + ", ".join(invalid))
-    paths = [os.path.join("ankichinese_audio", name) for name in names]
+    paths = [os.path.join("ankichinese_audio", name) for name in names if name not in existing_names]
     missing = [os.path.basename(path) for path in paths if not os.path.isfile(path)]
     if missing:
         raise ValueError(
             "local audio file(s) are missing: " + ", ".join(missing)
-            + ". Run the scrape again to recreate them."
+            + ". Run card generation again to recreate them."
         )
     return paths
 
@@ -160,7 +137,7 @@ def plan_update(results, notes, model_fields):
                 updated = {
                     name: value
                     for name, value in fields.items()
-                    if (name != "Formation" or value)
+                    if (name not in {"Formation", "Audio"} or value)
                     and note.get("fields", {}).get(name, {}).get("value", "") != value
                 }
                 if updated:
@@ -179,8 +156,10 @@ def update_anki(interface, results, anki, deck_name: str, model_name: str):
     notes = anki.notes(deck_name, model_name)
     model_fields = anki.model_fields(model_name)
     updates, additions = plan_update(results, notes, model_fields)
+    media_paths = []
     try:
-        media_paths = audio_files(results)
+        if "Audio" in model_fields and any(result.get("Audio") for result in results):
+            media_paths = audio_files(results, existing_names=anki.media_filenames())
     except ValueError as exc:
         interface.print(f"Cannot update: {exc}")
         return
@@ -260,6 +239,7 @@ def apply_update(
                         "storeMediaFile",
                         filename=os.path.basename(media_path),
                         data=base64.b64encode(media_file.read()).decode("ascii"),
+                        deleteExisting=False,
                     )
                 applied += 1
                 advance(1)
