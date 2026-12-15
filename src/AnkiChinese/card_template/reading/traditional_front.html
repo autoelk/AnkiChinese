@@ -3,7 +3,7 @@
     <span class="traditional-forms">{{Traditional}}</span>
     <template class="traditional-diagram-template">
         <a class="traditional-diagram">
-            <span class="strokeOrder traditional-glyph" style="display: block; color: transparent;"></span>
+            <span class="strokeOrder traditional-glyph" style="display: block; visibility: hidden;"></span>
             <svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" class="diagram"
                 viewBox="0 0 300 300" aria-hidden="true" style="display: none;" hidden>
                 <line x1="0" y1="0" x2="300" y2="300" stroke="#DDD" />
@@ -34,64 +34,73 @@
             const fallback = link.querySelector(".traditional-glyph");
             fallback.textContent = glyph;
             diagrams.appendChild(link);
-            const showFallback = () => {
-                clearTimeout(timeout);
-                fallback.style.removeProperty("color");
-            };
-            const timeout = setTimeout(showFallback, 3000);
-            return {link, fallback, showFallback, timeout};
+            return {link, fallback};
         });
         forms.hidden = characters.length > 0;
 
-        if (!window.navigator.onLine) {
-            characters.forEach(({showFallback}) => showFallback());
+        let fallbackTimer;
+        const showFallbacks = () => {
+            clearTimeout(fallbackTimer);
+            window.removeEventListener("offline", showFallbacks);
+            for (const {fallback} of characters) {
+                fallback.style.removeProperty("visibility");
+            }
+        };
+        if (navigator.onLine === false || characters.length === 0) {
+            showFallbacks();
             return;
         }
-        if (typeof HanziWriter === "undefined") {
-            const loaded = await new Promise(resolve => {
-                const script = document.createElement("script");
-                script.src = "https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js";
-                script.onload = () => resolve(typeof HanziWriter !== "undefined");
-                script.onerror = () => resolve(false);
-                document.head.appendChild(script);
-            });
-            if (!loaded) {
-                characters.forEach(({showFallback}) => showFallback());
-                return;
-            }
-        }
 
-        characters.forEach(async ({link, fallback, showFallback, timeout}) => {
-            if (fallback.style.color !== "transparent" || !fallback.isConnected) {
-                clearTimeout(timeout);
-                return;
-            }
-
-            try {
-                const svg = link.querySelector("svg");
-                const writer = HanziWriter.create(svg, fallback.textContent, {
-                    width: 300,
-                    height: 300,
-                    radicalColor: "#337ab7",
-                    showCharacter: false,
-                    showOutline: true,
-                    delayBetweenStrokes: 100,
-                    padding: 5,
+        fallbackTimer = setTimeout(showFallbacks, 3000);
+        window.addEventListener("offline", showFallbacks);
+        try {
+            if (typeof HanziWriter === "undefined") {
+                const loaded = await new Promise(resolve => {
+                    const script = document.createElement("script");
+                    script.src = "https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js";
+                    script.onload = () => resolve(typeof HanziWriter !== "undefined");
+                    script.onerror = () => resolve(false);
+                    document.head.appendChild(script);
                 });
-                await writer.getCharacterData();
-                clearTimeout(timeout);
-                if (fallback.style.color !== "transparent" || !fallback.isConnected) {
+                if (!loaded) {
+                    return;
+                }
+            }
+
+            await Promise.all(characters.map(async ({link, fallback}) => {
+                if (fallback.style.visibility !== "hidden" || !fallback.isConnected) {
                     return;
                 }
 
-                fallback.style.display = "none";
-                svg.style.removeProperty("display");
-                svg.removeAttribute("hidden");
-                writer.loopCharacterAnimation();
-            } catch {
-                showFallback();
-            }
-        });
+                try {
+                    const svg = link.querySelector("svg");
+                    const writer = HanziWriter.create(svg, fallback.textContent, {
+                        width: 300,
+                        height: 300,
+                        radicalColor: "#337ab7",
+                        showCharacter: false,
+                        showOutline: true,
+                        delayBetweenStrokes: 100,
+                        padding: 5,
+                    });
+                    const character = await writer.getCharacterData();
+                    if (!character || fallback.style.visibility !== "hidden" || !fallback.isConnected) {
+                        return;
+                    }
+
+                    fallback.style.display = "none";
+                    svg.style.removeProperty("display");
+                    svg.removeAttribute("hidden");
+                    writer.loopCharacterAnimation();
+                } catch {
+                    // Use the bundled stroke-order font if this glyph's animation fails to load.
+                } finally {
+                    fallback.style.removeProperty("visibility");
+                }
+            }));
+        } finally {
+            showFallbacks();
+        }
     })();
 </script>
 {{/Traditional}}
