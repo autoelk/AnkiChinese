@@ -1,0 +1,12 @@
+The bundled Chinese–English dictionary is the unmodified CC-CEDICT v1.0
+export published by MDBG on 2026-12-05 at 08:26:49 UTC.
+
+Credit: CC-CEDICT contributors and MDBG. Based on CEDICT, copyright
+1997, 1998 Paul Andrew Denisowski.
+
+Source: https://www.mdbg.net/chinese/dictionary?page=cc-cedict
+License: Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Card text selects and formats dictionary meanings and converts numbered
+pinyin to tone marks.

@@ -55,7 +55,7 @@ class CLI(Interface):
 
 def cli():
     parser = argparse.ArgumentParser(
-        description="Scrape ArchChinese for definitions and example words"
+        description="Generate Chinese flashcards for Anki"
     )
     parser.add_argument(
         "--export",
@@ -72,7 +72,7 @@ def cli():
         "-i",
         type=str,
         default="input.txt",
-        help="Input file with characters to scrape (default: input.txt)",
+        help="Input file with characters to make cards for (default: input.txt)",
     )
     parser.add_argument(
         "--output",
@@ -82,36 +82,22 @@ def cli():
         help="Name of output file (do not include extension) (default: ankichinese_output)",
     )
     parser.add_argument(
-        "--definitions",
-        "-def",
-        type=int,
-        default=5,
-        help="Number of definitions to scrape per character (default: 5)",
-    )
-    parser.add_argument(
-        "--examples",
-        "-ex",
-        type=int,
-        default=5,
-        help="Number of example words to scrape per character (default: 5)",
-    )
-    parser.add_argument(
         "--requests-at-once",
         "-r",
         type=int,
         default=10,
-        help="Maximum number of requests at once (default: 10)",
+        help="Maximum concurrent audio downloads (default: 10)",
     )
     parser.add_argument(
         "--requests-per-second",
         "-rs",
         type=int,
         default=5,
-        help="Maximum number of requests per second (default: 5)",
+        help="Maximum audio downloads started per second (default: 5)",
     )
     args = parser.parse_args()
     print(
-        f"OPTIONS:\nExport method: {args.export}\nInput file: {args.input}\nOutput name: {args.output}\nNumber of definitions: {args.definitions}\nNumber of examples: {args.examples}\nMax requests at once: {args.requests_at_once}\nMax requests per second: {args.requests_per_second}"
+        f"OPTIONS:\nExport method: {args.export}\nInput file: {args.input}\nOutput name: {args.output}\nMax requests at once: {args.requests_at_once}\nMax requests per second: {args.requests_per_second}"
     )
 
     chars = set()
@@ -202,8 +188,6 @@ def cli():
             chars,
             args.requests_at_once,
             args.requests_per_second,
-            args.examples,
-            args.definitions,
             interface,
         )
     )

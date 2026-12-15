@@ -1,6 +1,7 @@
 # AnkiChinese
 
-Asynchronously scrape the ArchChinese dictionary to generate [Anki](https://apps.ankiweb.net/) flashcards
+Generate [Anki](https://apps.ankiweb.net/) flashcards using a bundled Chinese–English dictionary.
+You can generate flashcards offline. Downloading uncached pronunciation audio requires internet access.
 
 <div style="display:flex;">
   <table class="table">
@@ -29,7 +30,6 @@ Asynchronously scrape the ArchChinese dictionary to generate [Anki](https://apps
 # Installation
 
     pip install ankichinese
-    playwright install
 
 # Usage
 
@@ -41,21 +41,20 @@ Asynchronously scrape the ArchChinese dictionary to generate [Anki](https://apps
                                         anki: Generate new AnkiChinese deck
                                         csv: Generate a tab-separated .csv file
                                         update: Update existing deck
-    --input, -i INPUT                   Input file with characters to scrape (default: input.txt)
+    --input, -i INPUT                   Input file with characters to make cards for (default: input.txt)
     --output, -o OUTPUT                 Name of output file (do not include extension)
                                         (default: ankichinese_output)
 
-    --definitions, -def NUM             Number of definitions to scrape per character (default: 5)
-    --examples, -ex NUM                 Number of example words to scrape per character (default: 5)
+    --requests-at-once, -r NUM          Maximum concurrent audio downloads (default: 10)
+    --requests-per-second, -rs NUM      Maximum audio downloads started per second (default: 5)
 
-    --requests-at-once, -r NUM          Maximum number of requests at once (default: 10)
-    --requests-per-second, -rs NUM      Maximum number of requests per second (default: 5)
+Each card includes up to five example words with their own definitions. The selection uses the bundled BCC dialogue counts and favors words with distinct spellings. When both written forms contain the card character, the example uses the simplified form. Character readings are ordered by estimated frequency using multi-domain word counts and dictionary pronunciations. Readings that differ only in capitalization share a lowercase heading. Ordinary meanings appear ahead of names with the same reading when ordinary uses account for more than half of the character's occurrences in the corpus. Standalone tokens count toward that majority without contributing to any pronunciation's frequency. Each character reading and example word gets up to three complete meanings. Character readings with only dictionary references show those on the answer side of writing cards. Writing prompts also omit Chinese characters from their clues. Cards still export when pronunciation audio is unavailable.
 
 ## Generate New AnkiChinese Deck
 
 How to create an entirely new Anki deck with the name `ankichinese_output.apkg` in the current directory using custom AnkiChinese styling.
 
-1. Create a UTF-8 `input.txt` with the characters you want to scrape.
+1. Create a UTF-8 `input.txt` with the characters you want to study.
 2. Run `ankichinese -x anki`.
 3. Open Anki and import `ankichinese_output.apkg`.
 
@@ -66,7 +65,7 @@ You can also update the imported deck directly: keep Anki open with AnkiConnect 
 
 ## Update Existing (Non-AnkiChinese) Deck Without Losing Progress
 
-1. Create `input.txt` with the characters you want to scrape.
+1. Create `input.txt` with the characters whose cards you want to add or update.
 2. Install the [AnkiConnect add-on](https://ankiweb.net/shared/info/2055492159) and leave Anki open.
 3. Choose **Update** in the GUI, or run `ankichinese -x update` in the CLI.
 4. Choose the deck and note type. AnkiChinese updates matching fields below; the note type must include `Hanzi`.
@@ -74,9 +73,9 @@ You can also update the imported deck directly: keep Anki open with AnkiConnect 
 | Field Name      | Description                                  |
 | --------------- | -------------------------------------------- |
 | Hanzi           | Simplified character (**REQUIRED**)          |
-| Traditional     | Traditional form                             |
+| Traditional     | Forms that differ from `Hanzi`, separated by `、`, for example `發、髮` |
 | Definition      | Meaning of character                         |
-| Pinyin          | All readings in dictionary order |
+| Pinyin          | Readings ordered by estimated frequency |
 | Examples        | Example words                                |
 | Formation       | Origin / mnemonic for character              |
 | HSK             | HSK 3.0 character recognition level          |
@@ -84,22 +83,20 @@ You can also update the imported deck directly: keep Anki open with AnkiConnect 
 | Frequency Score | Estimated occurrences per million characters |
 | Audio           | Audio file name (**required for audio**)     |
 
-5. Choose whether to scrape the deck's existing Hanzi too, review the update summary, then confirm. Matching notes are updated in place, missing Hanzi are added, and audio is uploaded to Anki.
+5. Choose whether to refresh cards for all Hanzi already in the deck. Review the update summary, then confirm. Matching notes are updated in place, new Hanzi get cards, and audio is uploaded to Anki.
 
 # Tools Used
 
 - Asynchronous I/O: [Asyncio](https://docs.python.org/3/library/asyncio.html)
 - Limit concurrency: [Aiometer](https://github.com/florimondmanca/aiometer)
-- Web automation and HTML interaction: [Playwright](https://playwright.dev/python/)
 - Anki deck generation: [Genanki](https://github.com/kerrickstaley/genanki)
 - Existing Anki collection updates: [AnkiConnect](https://github.com/ankicommunity/anki-desktop-addon-connect)
 - Progress bars: [tqdm](https://github.com/tqdm/tqdm)
-- HTML parsing and scraping: [Beautiful Soup](https://www.crummy.com/software/BeautifulSoup/)
 - GUI: [Tkinter](https://docs.python.org/3/library/tkinter.html)
 
 # Credits
 
-Character definitions, pronunciations, and example candidates: [ArchChinese](https://www.archchinese.com/)
+Definitions, pinyin, and example words come from the CC-CEDICT snapshot published by MDBG. If you share generated decks or CSVs, include the [dictionary data notice](src/AnkiChinese/data/dictionary-NOTICE.txt) with the export. The notice credits the contributors, links to the source and CC BY-SA 4.0 license, and describes how AnkiChinese formats the dictionary text.
 
 AnkiChinese's application code is licensed under the [MIT License](LICENSE.txt).
 

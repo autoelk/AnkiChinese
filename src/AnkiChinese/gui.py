@@ -166,7 +166,7 @@ class ConfigPage(Page):
         basic_opt_frame = ttk.Frame(self)
         basic_opt_frame.grid(row=1, column=0)
 
-        # Characters to scrape
+        # Characters to make cards for
         ttk.Label(basic_opt_frame, text="Characters").grid(row=0, column=0, sticky=W)
         self.char_text_box = ttk.Entry(basic_opt_frame, width=50)
         self.char_text_box.grid(row=1, column=0, sticky=W)
@@ -216,19 +216,14 @@ class ConfigPage(Page):
         adv_opt_frame = ttk.Labelframe(self, text="Advanced Options")
         adv_opt_frame.grid(row=2, column=0, sticky=N)
 
-        # Number of Definitions
-        self.num_defs = SpinboxField(self, adv_opt_frame, "# of definitions", 5)
-        self.num_defs.grid(row=0, column=0)
-        self.num_ex = SpinboxField(self, adv_opt_frame, "# of examples", 5)
-        self.num_ex.grid(row=1, column=0)
         self.max_req_ps = SpinboxField(
-            self, adv_opt_frame, "Max requests per second", 5
+            self, adv_opt_frame, "Audio downloads per second", 5
         )
-        self.max_req_ps.grid(row=0, column=1)
+        self.max_req_ps.grid(row=0, column=0)
         self.max_req_simul = SpinboxField(
-            self, adv_opt_frame, "Max requests at once", 5
+            self, adv_opt_frame, "Concurrent audio downloads", 5
         )
-        self.max_req_simul.grid(row=1, column=1)
+        self.max_req_simul.grid(row=1, column=0)
 
     def import_chars(self):
         input_file = filedialog.askopenfilename()
@@ -278,8 +273,6 @@ class ConfigPage(Page):
         if (
             self.chars_valid
             and self.output_valid
-            and self.num_ex.valid
-            and self.num_defs.valid
             and self.max_req_ps.valid
             and self.max_req_simul.valid
         ):
@@ -292,8 +285,6 @@ class ConfigPage(Page):
         controller.chars = self.char_text_box.get()
         controller.req_simul = int(self.max_req_simul.value.get())
         controller.req_ps = int(self.max_req_ps.value.get())
-        controller.num_ex = int(self.num_ex.value.get())
-        controller.num_defs = int(self.num_defs.value.get())
         controller.output = self.output.get()
         controller.show_page("Generator")
 
@@ -315,7 +306,7 @@ class UpdateConfigPage(ConfigPage):
         basic_opt_frame = ttk.Frame(self)
         basic_opt_frame.grid(row=1, column=0)
 
-        # Characters to scrape
+        # Characters whose cards to add or update
         char_frame = ttk.Frame(basic_opt_frame)
         char_frame.grid(row=0, column=1)
 
@@ -522,8 +513,6 @@ class UpdateConfigPage(ConfigPage):
         controller.export_mode = self.name
         controller.req_simul = int(self.max_req_simul.value.get())
         controller.req_ps = int(self.max_req_ps.value.get())
-        controller.num_ex = int(self.num_ex.value.get())
-        controller.num_defs = int(self.num_defs.value.get())
         model_id = self.deck_tree.focus()
         controller.output = [
             self.deck_tree.parent(model_id), self.deck_tree.item(model_id, "text")
@@ -711,8 +700,6 @@ class Controller:
         self.chars = []
         self.req_simul = None
         self.req_ps = None
-        self.num_ex = None
-        self.num_defs = None
         self.output = None
 
     def add_page(self, page):
@@ -735,8 +722,6 @@ class Controller:
             self.chars,
             self.req_simul,
             self.req_ps,
-            self.num_ex,
-            self.num_defs,
             self.interface,
         )
 

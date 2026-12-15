@@ -1,34 +1,22 @@
 import asyncio
-import aiometer
-import functools
-import re as regex
-import requests
-import os
 import csv
+import os
+from pathlib import Path
+import re
+from tempfile import NamedTemporaryFile
 import unicodedata
-from typing import Optional
-from bs4 import BeautifulSoup
-from playwright.async_api import Error as PlaywrightError
-from playwright.async_api import TimeoutError as PlaywrightTimeoutError
-from playwright.async_api import async_playwright
 
-from .frequency import load_char_freq_map, word_frequency
+import aiometer
+import requests
+
+from .cc_cedict import load_dictionary as load_cc_cedict
+from .dictionary import format_character_readings, format_examples, rank_readings
 from .formation import character_formation
+from .frequency import load_char_freq_map, load_frequency_counts
+
 
 _HSK_LEVEL_MAP = None
-
-# Return the dictionary fragments as soon as the scraper's data is available.
-DICTIONARY_HTML = """
-() => {
-    const definition = document.querySelector('div#charDef');
-    const words = document.querySelector('#wordPaneContent #wordTable');
-    const pronunciation = document.querySelector('#primaryPinyin a.arch-pinyin-font[onclick]');
-    if (!definition || !words || !pronunciation) return false;
-    return definition.outerHTML
-        + '<div id="wordPaneContent">' + words.outerHTML + '</div>'
-        + '<div id="primaryPinyin">' + pronunciation.outerHTML + '</div>';
-}
-"""
+AUDIO_DIR = Path("ankichinese_audio")
 
 
 def load_hsk_level_map() -> dict:
@@ -74,91 +62,10 @@ def unique_hanzi(text: str) -> set:
     }
 
 
-def clean_string(string) -> str:
-    return regex.sub(" +", " ", string.strip().replace("\n", ""))
-
-
-def scrape_basic_info(soup, num_defs) -> dict:
-    char_def = soup.find("div", id="charDef").get_text().replace("\xa0", "").split("»")
-
-    # Get information in first box
-    details = dict()
-    for detail in char_def:
-        parts = detail.split(":")
-        if len(parts) >= 2:
-            details[parts[0].strip()] = clean_string(parts[1])
-
-    info = {
-        "Traditional": clean_string(details.get("Traditional Form", "")),
-        "Definition": clean_string(
-            ", ".join(details.get("Definition", "").split(", ")[:num_defs])
-        ),
-        "Pinyin": details.get("Pinyin", ""),
-    }
-    return info
-
-
-def scrape_example_words(soup, num_examples, num_defs) -> str:
-    word_table = soup.select_one("#wordPaneContent #wordTable")
-
-    entries = []
-    for row in word_table.select("tr"):
-        word = row.select_one("td.col-md-3 > a.char-effect:first-child")
-        details = row.select_one(".col-md-7 p")
-        if word is None or details is None:
-            continue
-        entries.append((word.get_text(strip=True), details))
-
-    entries.sort(key=lambda entry: -word_frequency(entry[0]))
-    examples = []
-    for word, details in entries[:max(0, num_examples)]:
-        ruby_list = []  # Pinyin to appear above word
-        for part in details.select(":scope > a > span"):
-            ruby_list.append(part.get_text())
-        ruby_text = " ".join(ruby_list)
-        defn = ", ".join(
-            regex.sub(
-                r'[\[].*?[\]]', "", details.get_text()
-            ).split(", ")[:num_defs]
-        )
-
-        examples.append(word + "[" + ruby_text + "]: " + defn)
-
-    return clean_string("<br>".join(examples))
-
-
-def audio_filename(soup) -> str:
-    pinyin_tone = (
-        regex.search(
-            r'(?<=fn_playSinglePinyin\(")(.*)(?="\))',
-            soup.select_one("#primaryPinyin a.arch-pinyin-font").get("onclick"),
-        )
-        .group(0)
-        .lower()
-    )
-
-    return f"{pinyin_tone}.mp3"
-
-
-def download_audio(file_path):
-    filename = os.path.basename(file_path)
-    response = requests.get(
-        f"https://cdn.yoyochinese.com/audio/pychart/{filename}", timeout=15
-    )
-    if response.status_code == 404:
-        response = requests.get(
-            f"https://www.purpleculture.net/mp3/{filename}", timeout=15
-        )
-    response.raise_for_status()
-    os.makedirs(os.path.dirname(file_path), exist_ok=True)
-    with open(file_path, "wb") as stream:
-        stream.write(response.content)
-
-
 def get_frequency(hanzi) -> tuple:
     """Load character frequency data and return the frequency of the given hanzi
     Args:
-        hanzi (str): The Chinese character to look up.
+        hanzi (str): The character to get frequency data for.
     Returns:
         int: The frequency rank of the character
         float: Blended occurrences per million characters
@@ -169,97 +76,128 @@ def get_frequency(hanzi) -> tuple:
     return freq_map[hanzi]
 
 
-def scrape_word(r, num_examples, num_defs, hanzi) -> tuple:
-    soup = BeautifulSoup(r, "html.parser")
+def audio_filename(entries):
+    for entry in entries:
+        pinyin = entry.numbered_pinyin.lower().replace("u:", "v").replace("ü", "v")
+        if re.fullmatch(r"[a-z]+[1-5]", pinyin):
+            return f"{pinyin}.mp3"
+    return ""
 
-    info = dict()
-    info["Hanzi"] = hanzi
-    info.update(scrape_basic_info(soup, num_defs))
-    info["Formation"] = character_formation(hanzi)
-    info["HSK"] = get_hsk_level(hanzi)
-    info["Examples"] = scrape_example_words(soup, num_examples, num_defs)
-    freq_rank, freq_per_million = get_frequency(hanzi)
-    info["Frequency Rank"] = str(freq_rank) if freq_rank is not None else ""
-    info["Frequency Score"] = (
-        "{:.2f}".format(freq_per_million) if freq_per_million is not None else ""
+
+def download_audio(file_path):
+    response = requests.get(
+        f"https://cdn.yoyochinese.com/audio/pychart/{file_path.name}", timeout=15
     )
-    filename = audio_filename(soup)
-    info["Audio"] = f"[sound:{filename}]"
-    return info, filename
+    if response.status_code == 404:
+        response = requests.get(
+            f"https://www.purpleculture.net/mp3/{file_path.name}", timeout=15
+        )
+    response.raise_for_status()
+    if not response.content:
+        raise ValueError("The audio response was empty.")
 
-
-async def fetch(
-    interface, context, num_examples, num_defs, audio_locks, hanzi
-) -> Optional[dict]:
-    url = f"https://www.archchinese.com/chinese_english_dictionary.html?find={hanzi}"
-    for attempt in range(2):
-        try:
-            page = await context.new_page()
-            try:
-                await page.goto(url, wait_until="domcontentloaded")
-                fragments = await page.wait_for_function(DICTIONARY_HTML)
-                content = await fragments.json_value()
-            finally:
-                await page.close()
-        except PlaywrightTimeoutError as exc:
-            if attempt == 0:
-                interface.print(f"Timed out loading {hanzi}. Retrying once.")
-                await asyncio.sleep(1)
-                continue
-            detail = str(exc).partition("\n")[0]
-            interface.print(f"Skipping {hanzi} after two attempts: {detail}")
-            return None
-        except PlaywrightError as exc:
-            detail = str(exc).partition("\n")[0]
-            interface.print(f"Skipping {hanzi}: {detail}")
-            return None
-        break
-
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    stream = NamedTemporaryFile(dir=file_path.parent, delete=False)
+    temporary_path = Path(stream.name)
     try:
-        info, filename = scrape_word(content, num_examples, num_defs, hanzi)
-        file_path = os.path.join("ankichinese_audio", filename)
-        async with audio_locks.setdefault(filename, asyncio.Lock()):
-            if not os.path.exists(file_path):
-                await asyncio.get_running_loop().run_in_executor(
-                    None, download_audio, file_path
-                )
-        return info
-    except Exception as e:
-        interface.print(f"Error scraping {hanzi}: {e}")
-        return None
+        with stream:
+            stream.write(response.content)
+        temporary_path.replace(file_path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+
+def card_fields(hanzi, entries, example_words):
+    traditional = {
+        entry.traditional for entry in entries
+        if entry.simplified == hanzi
+        and entry.traditional != hanzi
+        and len(entry.traditional) == 1
+        and entry.glosses
+    }
+    pinyin, definition = format_character_readings(entries)
+    freq_rank, freq_per_million = get_frequency(hanzi)
+    dialogue_counts, _ = load_frequency_counts("word", corpus="dialogue")
+    return {
+        "Hanzi": hanzi,
+        "Traditional": "、".join(sorted(traditional)),
+        "Definition": definition,
+        "Pinyin": pinyin,
+        "Formation": character_formation(hanzi),
+        "HSK": get_hsk_level(hanzi),
+        "Examples": format_examples(hanzi, example_words, dialogue_counts),
+        "Frequency Rank": str(freq_rank) if freq_rank is not None else "",
+        "Frequency Score": f"{freq_per_million:.2f}" if freq_per_million is not None else "",
+        "Audio": "",
+    }
 
 
 async def main(
     chars,
     requests_at_once,
     requests_per_second,
-    num_examples,
-    num_defs,
     interface,
+    *,
+    load_dictionary=load_cc_cedict,
 ) -> list:
-    chars = unique_hanzi(chars)
-    async with async_playwright() as p:
-        browser = await p.chromium.launch()
-        context = await browser.new_context()
-
-        interface.print("Started scraping")
-        interface.start_pbar(len(chars))
-        result_list = []
-        audio_locks = {}
-        async with aiometer.amap(
-            functools.partial(
-                fetch, interface, context, num_examples, num_defs, audio_locks
-            ),
-            chars,
-            max_at_once=requests_at_once,
-            max_per_second=requests_per_second,
-        ) as results:
-            async for data in results:
-                if data is not None:
-                    result_list.append(data)
+    """Build cards using a loader that returns the indexes from index_entries()."""
+    chars = sorted(unique_hanzi(chars))
+    interface.print("Preparing flashcard data")
+    interface.start_pbar(len(chars))
+    results = []
+    pending_audio = {}
+    try:
+        characters, words = load_dictionary() if chars else ({}, {})
+        char_counts, _ = load_frequency_counts("char") if characters else ({}, 0)
+        word_counts, _ = load_frequency_counts("word") if characters else ({}, 0)
+        for hanzi in chars:
+            entries = characters.get(hanzi)
+            if not entries:
+                interface.print(f"Skipping {hanzi}: no dictionary entry")
                 await interface.step_pbar()
-        await browser.close()
+                continue
+
+            example_words = words.get(hanzi, ())
+            entries = rank_readings(
+                hanzi, entries, example_words, lambda word: word_counts.get(word, 0),
+                character_count=char_counts.get(hanzi, 0),
+            )
+            info = card_fields(hanzi, entries, example_words)
+            results.append(info)
+            filename = audio_filename(entries)
+            if filename:
+                file_path = AUDIO_DIR / filename
+                if not file_path.is_file() or not file_path.stat().st_size:
+                    pending_audio.setdefault(file_path, []).append(info)
+                    continue
+                info["Audio"] = f"[sound:{filename}]"
+            await interface.step_pbar()
+
+        async def fetch_audio(file_path):
+            try:
+                await asyncio.get_running_loop().run_in_executor(
+                    None, download_audio, file_path
+                )
+            except (requests.RequestException, OSError, ValueError) as error:
+                interface.print(f"Audio unavailable for {file_path.name}: {error}")
+                return file_path, ""
+            return file_path, f"[sound:{file_path.name}]"
+
+        if pending_audio:
+            async with aiometer.amap(
+                fetch_audio,
+                list(pending_audio),
+                max_at_once=requests_at_once,
+                max_per_second=requests_per_second,
+            ) as downloads:
+                async for file_path, audio in downloads:
+                    for info in pending_audio[file_path]:
+                        info["Audio"] = audio
+                        await interface.step_pbar()
+    finally:
         interface.finish_pbar()
-        skipped = len(chars) - len(result_list)
-        interface.print(f"Finished scraping: {len(result_list)} succeeded, {skipped} skipped")
-        return result_list
+
+    interface.print(
+        f"Prepared flashcard data for {len(results)} characters ({len(chars) - len(results)} skipped)"
+    )
+    return results
