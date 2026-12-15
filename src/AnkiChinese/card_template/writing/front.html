@@ -1,56 +1,83 @@
-<script>
-    var injectScript = (src) => {
-        return new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = src;
-            script.async = true;
-            script.onload = resolve;
-            script.onerror = reject;
-            document.head.appendChild(script);
-        });
-    }
-
-    function parseHints() {
-        const container = document.querySelector('#hint-container');
-        if (!container) return [];
-        const examples = container.innerHTML || '';
-        if (!examples) return [];
-
-        const rawParts = examples.split('<');
-        const hints = [];
-        for (let i = 0; i < rawParts.length; i++) {
-            try {
-                const parts = rawParts[i].split('[')[1].split(']');
-                const label = parts[0];
-                const rest = parts[1].replace(']', '');
-                hints.push('<span style="font-weight:bold">' + label + '</span>' + rest);
-            } catch (e) {
-            }
-        }
-        return hints;
-    }
-
-    (function revealAllHintsOnLoad() {
-        try {
-            const hints = parseHints();
-            if (hints.length > 0) {
-                const hintEl = document.querySelector('#hint');
-                if (hintEl) hintEl.innerHTML = hints.join('<br>');
-            }
-        } catch (e) {
-        }
-    })();
-</script>
-
 <div class="character">
     <div>{{Audio}}</div>
-    <h1 class="pinyin">{{Pinyin}}</h1>
-    <p class="definition">{{Definition}}</p>
+    <h1 class="pinyin" id="writing-pinyin"></h1>
+    <p class="definition" id="writing-definition" hidden></p>
 </div>
 
-<hr>
-
-<div class="notes">
-    <p id="hint"></p>
-    <p id="hint-container" style="display: none;">{{Examples}}</p>
+<div id="writing-hints" class="notes" hidden>
+    <hr>
+    <p id="writing-examples"></p>
 </div>
+
+<template id="writing-pinyin-source">{{Pinyin}}</template>
+<template id="writing-definition-source">{{Definition}}</template>
+<template id="writing-examples-source">{{Examples}}</template>
+
+<script>
+    (() => {
+        const hanzi = /\p{Script=Han}/u;
+
+        function safeClue(text) {
+            const clue = text.replace(/\([^()]*\)/g, note => hanzi.test(note) ? " " : note);
+            if (hanzi.test(clue)) {
+                return "";
+            }
+            return clue.replace(/\s+/g, " ").replace(/\s+([,.!?;:])/g, "$1").trim();
+        }
+
+        function rows(id) {
+            const field = document.getElementById(id).content;
+            const result = [document.createDocumentFragment()];
+            for (const node of field.childNodes) {
+                if (node.nodeName === "BR") {
+                    result.push(document.createDocumentFragment());
+                } else {
+                    result[result.length - 1].appendChild(node.cloneNode(true));
+                }
+            }
+            return result;
+        }
+
+        function showRows(parent, clues) {
+            clues.forEach((clue, index) => {
+                if (index !== 0) {
+                    parent.appendChild(document.createElement("br"));
+                }
+                const row = document.createElement("span");
+                row.className = "text-entry";
+                row.append(clue);
+                parent.append(row);
+            });
+        }
+
+        const pinyin = document.getElementById("writing-pinyin-source").content.textContent;
+        document.getElementById("writing-pinyin").textContent = safeClue(pinyin);
+
+        const definitions = rows("writing-definition-source")
+            .filter(row => !row.querySelector(".dictionary-reference"))
+            .map(row => safeClue(row.textContent))
+            .filter(clue => clue && !clue.endsWith(":"));
+        const definition = document.getElementById("writing-definition");
+        showRows(definition, definitions);
+        definition.hidden = definitions.length === 0;
+
+        const examples = [];
+        for (const row of rows("writing-examples-source")) {
+            const match = row.textContent.trim().match(/^[^\[\]]+\[([^\[\]]+)\]\s*:\s*(.*)$/s);
+            if (!match) {
+                continue;
+            }
+            const reading = safeClue(match[1]);
+            const gloss = safeClue(match[2]);
+            if (reading && gloss) {
+                const clue = document.createDocumentFragment();
+                const label = document.createElement("strong");
+                label.textContent = reading;
+                clue.append(label, ": " + gloss);
+                examples.push(clue);
+            }
+        }
+        showRows(document.getElementById("writing-examples"), examples);
+        document.getElementById("writing-hints").hidden = examples.length === 0;
+    })();
+</script>

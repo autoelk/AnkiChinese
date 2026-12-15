@@ -1,45 +1,8 @@
-<script>
-    var injectScript = (src) => {
-        return new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = src;
-            script.async = true;
-            script.onload = resolve;
-            script.onerror = reject;
-            document.head.appendChild(script);
-        });
-    };
-
-    (async () => {
-        if (window.navigator.onLine) {
-            if (typeof HanziWriter === "undefined") {
-                await injectScript("https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js");
-            }
-        } else {
-            document.querySelector(".strokeOrder.simp").style.display = "block";
-            document.querySelector(".diagramContainer.simp").style.display = "none";
-            return;
-        }
-
-        var writer = HanziWriter.create('diagramSimp', '{{Hanzi}}', {
-            width: 300,
-            height: 300,
-            radicalColor: '#337ab7',
-            showCharacter: false,
-            showOutline: true,
-            delayBetweenStrokes: 100,
-            padding: 5
-        });
-
-        writer.loopCharacterAnimation();
-    })();
-</script>
-
 <div class="diagram-flex">
-    <a class="strokeOrder simp" href="plecoapi://x-callback-url/df?hw={{Hanzi}}">{{Hanzi}}</a>
-    <a class="diagramContainer simp" href="plecoapi://x-callback-url/df?hw={{Hanzi}}">
-        <svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" id="diagramSimp" class="diagram"
-            style="pointer-events: none;">
+    <a class="strokeOrder simp" style="display: block; color: transparent;" href="https://www.mdbg.net/chinese/dictionary?page=worddict&amp;wdrst=0&amp;wdqb={{text:Hanzi}}">{{Hanzi}}</a>
+    <a class="diagramContainer simp" style="display: none;" href="https://www.mdbg.net/chinese/dictionary?page=worddict&amp;wdrst=0&amp;wdqb={{text:Hanzi}}" aria-label="{{text:Hanzi}}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" class="diagram"
+            viewBox="0 0 300 300" style="pointer-events: none;">
             <line x1="0" y1="0" x2="300" y2="300" stroke="#DDD" />
             <line x1="300" y1="0" x2="0" y2="300" stroke="#DDD" />
             <line x1="150" y1="0" x2="150" y2="300" stroke="#DDD" />
@@ -47,3 +10,68 @@
         </svg>
     </a>
 </div>
+
+<script>
+    (async () => {
+        const fallback = document.querySelector(".strokeOrder.simp");
+        const diagram = document.querySelector(".diagramContainer.simp");
+        const glyph = fallback.textContent.trim();
+        if (fallback.closest(".mobile, .iphone, .ipad, .android")) {
+            const plecoUrl = "plecoapi://x-callback-url/df?hw=" + encodeURIComponent(glyph);
+            fallback.href = plecoUrl;
+            diagram.href = plecoUrl;
+        }
+
+        const showFallback = () => {
+            clearTimeout(timeout);
+            fallback.style.removeProperty("color");
+        };
+        const timeout = setTimeout(showFallback, 3000);
+
+        if (!navigator.onLine) {
+            showFallback();
+            return;
+        }
+
+        if (typeof HanziWriter === "undefined") {
+            const loaded = await new Promise(resolve => {
+                const script = document.createElement("script");
+                script.src = "https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js";
+                script.onload = () => resolve(typeof HanziWriter !== "undefined");
+                script.onerror = () => resolve(false);
+                document.head.appendChild(script);
+            });
+            if (!loaded) {
+                showFallback();
+                return;
+            }
+        }
+        if (fallback.style.color !== "transparent" || !fallback.isConnected) {
+            clearTimeout(timeout);
+            return;
+        }
+
+        try {
+            const writer = HanziWriter.create(diagram.querySelector("svg"), glyph, {
+                width: 300,
+                height: 300,
+                radicalColor: "#337ab7",
+                showCharacter: false,
+                showOutline: true,
+                delayBetweenStrokes: 100,
+                padding: 5,
+            });
+            await writer.getCharacterData();
+            clearTimeout(timeout);
+            if (fallback.style.color !== "transparent" || !fallback.isConnected) {
+                return;
+            }
+
+            fallback.style.display = "none";
+            diagram.style.removeProperty("display");
+            writer.loopCharacterAnimation();
+        } catch {
+            showFallback();
+        }
+    })();
+</script>

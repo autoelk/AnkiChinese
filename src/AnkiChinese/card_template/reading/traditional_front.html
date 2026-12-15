@@ -1,51 +1,97 @@
 {{#Traditional}}
-<script>
-    var injectScript = (src) => {
-        return new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = src;
-            script.async = true;
-            script.onload = resolve;
-            script.onerror = reject;
-            document.head.appendChild(script);
-        });
-    };
+<div class="diagram-flex traditional-diagrams">
+    <span class="traditional-forms">{{Traditional}}</span>
+    <template class="traditional-diagram-template">
+        <a class="traditional-diagram">
+            <span class="strokeOrder traditional-glyph" style="display: block; color: transparent;"></span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" class="diagram"
+                viewBox="0 0 300 300" aria-hidden="true" style="display: none;" hidden>
+                <line x1="0" y1="0" x2="300" y2="300" stroke="#DDD" />
+                <line x1="300" y1="0" x2="0" y2="300" stroke="#DDD" />
+                <line x1="150" y1="0" x2="150" y2="300" stroke="#DDD" />
+                <line x1="0" y1="150" x2="300" y2="150" stroke="#DDD" />
+            </svg>
+        </a>
+    </template>
+</div>
 
+<script>
     (async () => {
-        if (window.navigator.onLine) {
-            if (typeof HanziWriter === "undefined") {
-                await injectScript("https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js");
-            }
-        } else {
-            document.querySelector(".strokeOrder.trad").style.display = "block";
-            document.querySelector(".diagramContainer.trad").style.display = "none";
+        const diagrams = document.querySelector(".traditional-diagrams");
+        const forms = diagrams.querySelector(".traditional-forms");
+        const glyphs = forms.textContent.split("、").map(glyph => glyph.trim()).filter(Boolean);
+        const template = diagrams.querySelector(".traditional-diagram-template");
+        const usePleco = diagrams.closest(".mobile, .iphone, .ipad, .android");
+        diagrams.classList.toggle("multiple-traditional-glyphs", glyphs.length > 1);
+
+        const characters = glyphs.map(glyph => {
+            const link = template.content.firstElementChild.cloneNode(true);
+            const query = encodeURIComponent(glyph);
+            link.href = usePleco
+                ? "plecoapi://x-callback-url/df?hw=" + query
+                : "https://www.mdbg.net/chinese/dictionary?page=worddict&wdrst=0&wdqb=" + query;
+            link.setAttribute("aria-label", glyph);
+            const fallback = link.querySelector(".traditional-glyph");
+            fallback.textContent = glyph;
+            diagrams.appendChild(link);
+            const showFallback = () => {
+                clearTimeout(timeout);
+                fallback.style.removeProperty("color");
+            };
+            const timeout = setTimeout(showFallback, 3000);
+            return {link, fallback, showFallback, timeout};
+        });
+        forms.hidden = characters.length > 0;
+
+        if (!window.navigator.onLine) {
+            characters.forEach(({showFallback}) => showFallback());
             return;
         }
+        if (typeof HanziWriter === "undefined") {
+            const loaded = await new Promise(resolve => {
+                const script = document.createElement("script");
+                script.src = "https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js";
+                script.onload = () => resolve(typeof HanziWriter !== "undefined");
+                script.onerror = () => resolve(false);
+                document.head.appendChild(script);
+            });
+            if (!loaded) {
+                characters.forEach(({showFallback}) => showFallback());
+                return;
+            }
+        }
 
-        var writer = HanziWriter.create('diagramTrad', '{{Traditional}}', {
-            width: 300,
-            height: 300,
-            radicalColor: '#337ab7',
-            showCharacter: false,
-            showOutline: true,
-            delayBetweenStrokes: 100,
-            padding: 5
+        characters.forEach(async ({link, fallback, showFallback, timeout}) => {
+            if (fallback.style.color !== "transparent" || !fallback.isConnected) {
+                clearTimeout(timeout);
+                return;
+            }
+
+            try {
+                const svg = link.querySelector("svg");
+                const writer = HanziWriter.create(svg, fallback.textContent, {
+                    width: 300,
+                    height: 300,
+                    radicalColor: "#337ab7",
+                    showCharacter: false,
+                    showOutline: true,
+                    delayBetweenStrokes: 100,
+                    padding: 5,
+                });
+                await writer.getCharacterData();
+                clearTimeout(timeout);
+                if (fallback.style.color !== "transparent" || !fallback.isConnected) {
+                    return;
+                }
+
+                fallback.style.display = "none";
+                svg.style.removeProperty("display");
+                svg.removeAttribute("hidden");
+                writer.loopCharacterAnimation();
+            } catch {
+                showFallback();
+            }
         });
-
-        writer.loopCharacterAnimation();
     })();
 </script>
-
-<div class="diagram-flex">
-    <a class="strokeOrder trad" href="plecoapi://x-callback-url/df?hw={{Traditional}}">{{Traditional}}</a>
-    <a class="diagramContainer trad" href="plecoapi://x-callback-url/df?hw={{Traditional}}">
-        <svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" id="diagramTrad" class="diagram"
-            style="pointer-events: none;">
-            <line x1="0" y1="0" x2="300" y2="300" stroke="#DDD" />
-            <line x1="300" y1="0" x2="0" y2="300" stroke="#DDD" />
-            <line x1="150" y1="0" x2="150" y2="300" stroke="#DDD" />
-            <line x1="0" y1="150" x2="300" y2="150" stroke="#DDD" />
-        </svg>
-    </a>
-</div>
 {{/Traditional}}

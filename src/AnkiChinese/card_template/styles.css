@@ -4,6 +4,8 @@
 }
 
 .card {
+    --card-gutter: clamp(1rem, 4vw, 2.5rem);
+    --text-width: min(42rem, calc(100% - 2 * var(--card-gutter)));
     font-size: 1.2rem;
     text-align: center;
     color: black;
@@ -11,17 +13,26 @@
 }
 
 .pinyin {
-    word-wrap: break-word;
     font-size: 1.8rem;
     font-weight: bold;
     margin: 0px;
 }
 
+.strokeOrder,
+.diagram {
+    width: var(--glyph-size);
+    height: var(--glyph-size);
+    outline: 1px solid black;
+    outline-offset: -1px;
+}
+
 .strokeOrder {
     text-align: center;
+    text-decoration: none;
     font-family: CNstrokeorder;
     color: #002626;
-    font-size: 300px;
+    font-size: var(--glyph-size);
+    line-height: 1;
     display: none;
 }
 
@@ -30,17 +41,17 @@
 }
 
 .diagram {
-    outline-color: black;
-    outline-style: solid;
-    outline-width: 1px;
-    outline-offset: -1px;
+    display: block;
+    pointer-events: none;
 }
 
+.nightMode .strokeOrder,
 .nightMode .diagram {
     outline-color: white;
 }
 
 .diagram-flex {
+    --glyph-size: min(300px, calc(100vw - 2 * var(--card-gutter)));
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
@@ -49,14 +60,60 @@
     margin: 8px 0;
 }
 
+.traditional-diagram {
+    text-decoration: none;
+}
+
+.multiple-traditional-glyphs .traditional-diagram {
+    --glyph-size: min(200px, 40vw);
+}
+
+.traditional-glyph:not([hidden]) {
+    display: block;
+}
+
+.traditional-diagram .diagram[hidden] {
+    display: none;
+}
+
 .ruby-text {
     line-height: 1.7;
 }
 
+.text-entry {
+    display: block;
+}
+
+.text-entry + br {
+    display: none;
+}
+
+.text-entry + br + .text-entry {
+    margin-top: 0.4em;
+}
+
+.pinyin,
+.definition,
+.notes,
+.character + hr {
+    box-sizing: border-box;
+    inline-size: var(--text-width);
+    margin-inline: auto;
+}
+
+.pinyin,
+.definition,
+.notes {
+    overflow-wrap: anywhere;
+}
+
+.definition,
 .notes {
     text-align: left;
-    max-width: 500px;
-    margin: 8px auto;
+}
+
+.notes {
+    margin-block: 8px;
 }
 
 .character {
