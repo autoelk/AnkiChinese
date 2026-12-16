@@ -2,31 +2,10 @@
 
 Generate [Anki](https://apps.ankiweb.net/) flashcards using a bundled Chinese–English dictionary.
 You can generate flashcards offline. Downloading uncached pronunciation audio requires internet access.
+Exported Anki decks include the stroke data needed to animate characters offline. Characters missing from the bundled data use the stroke-order font.
 AnkiChinese reuses cached audio with an MP3 header. For tones 1–4, it tries Audio-CMN, Purple Culture, then CC-CEDICT TTS. For neutral tones, it tries CC-CEDICT TTS first, followed by Purple Culture. Regenerate or update your deck to pick up newly downloaded clips.
 
-<div style="display:flex;">
-  <table class="table">
-    <tr>
-      <td>
-        <img src="media/文.gif" alt="Online Flashcard Demo" style="width:400px;">
-      </td>
-    </tr>
-    <tr>
-      <td class="caption">Online Flashcard</td>
-    </tr>
-  </table>
-
-  <table class="table">
-    <tr>
-      <td>
-        <img src="media/文.png" alt="Offline Flashcard Demo" style="width:400px;">
-      </td>
-    </tr>
-    <tr>
-      <td class="caption">Offline Flashcard</td>
-    </tr>
-  </table>
-</div>
+<img src="media/文.gif" alt="Anki writing card showing the strokes of 文 animated offline" width="420">
 
 # Installation
 
@@ -107,8 +86,8 @@ HSK character recognition levels: [Official HSK syllabus](https://www.chinesetes
 
 Stroke order diagrams:
 
-- Online stroke order diagrams: [Hanzi Writer](https://hanziwriter.org/)
-- Offline stroke order font: [Reinaert Albrecht](https://rtega.be/chmn/index.php?subpage=68)
+- Animated diagrams use [Hanzi Writer 3.5.0](https://github.com/chanind/hanzi-writer/tree/v3.5.0) and [Hanzi Writer Data 2.0.1](https://www.npmjs.com/package/hanzi-writer-data/v/2.0.1).
+- The font fallback is by [Reinaert Albrecht](https://rtega.be/chmn/index.php?subpage=68).
 
 Chinese audio:
 

@@ -1,6 +1,6 @@
 <div class="diagram-flex">
-    <a class="strokeOrder simp" style="display: block; visibility: hidden;" href="https://www.mdbg.net/chinese/dictionary?page=worddict&amp;wdrst=0&amp;wdqb={{text:Hanzi}}">{{Hanzi}}</a>
-    <a class="diagramContainer simp" style="display: none;" href="https://www.mdbg.net/chinese/dictionary?page=worddict&amp;wdrst=0&amp;wdqb={{text:Hanzi}}" aria-label="{{text:Hanzi}}">
+    <a class="strokeOrder simp" href="https://www.mdbg.net/chinese/dictionary?page=worddict&amp;wdrst=0&amp;wdqb={{text:Hanzi}}">{{Hanzi}}</a>
+    <a class="diagramContainer simp" href="https://www.mdbg.net/chinese/dictionary?page=worddict&amp;wdrst=0&amp;wdqb={{text:Hanzi}}" aria-label="{{text:Hanzi}}">
         <svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" class="diagram"
             viewBox="0 0 300 300" style="pointer-events: none;">
             <line x1="0" y1="0" x2="300" y2="300" stroke="#DDD" />
@@ -22,57 +22,18 @@
             diagram.href = plecoUrl;
         }
 
-        let fallbackTimer;
-        const showFallback = () => {
-            clearTimeout(fallbackTimer);
-            window.removeEventListener("offline", showFallback);
-            fallback.style.removeProperty("visibility");
-        };
-        if (navigator.onLine === false) {
-            showFallback();
-            return;
-        }
+        window.ankiChineseStrokeOrderReady ||= new Promise(resolve => {
+            const script = document.createElement("script");
+            script.src = "_ankichinese-stroke-order-v1.js";
+            script.onload = () => resolve(window.ankiChineseStrokeOrder);
+            script.onerror = () => resolve(null);
+            document.head.appendChild(script);
+        });
+        const renderStrokeOrder = await window.ankiChineseStrokeOrderReady;
 
-        fallbackTimer = setTimeout(showFallback, 3000);
-        window.addEventListener("offline", showFallback);
-        try {
-            if (typeof HanziWriter === "undefined") {
-                const loaded = await new Promise(resolve => {
-                    const script = document.createElement("script");
-                    script.src = "https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js";
-                    script.onload = () => resolve(typeof HanziWriter !== "undefined");
-                    script.onerror = () => resolve(false);
-                    document.head.appendChild(script);
-                });
-                if (!loaded) {
-                    return;
-                }
-            }
-            if (fallback.style.visibility !== "hidden" || !fallback.isConnected) {
-                return;
-            }
-
-            const writer = HanziWriter.create(diagram.querySelector("svg"), glyph, {
-                width: 300,
-                height: 300,
-                radicalColor: "#337ab7",
-                showCharacter: false,
-                showOutline: true,
-                delayBetweenStrokes: 100,
-                padding: 5,
-            });
-            const character = await writer.getCharacterData();
-            if (!character || fallback.style.visibility !== "hidden" || !fallback.isConnected) {
-                return;
-            }
-
-            fallback.style.display = "none";
-            diagram.style.removeProperty("display");
-            writer.loopCharacterAnimation();
-        } catch {
-            // Use the bundled stroke-order font if the animation fails to load.
-        } finally {
-            showFallback();
+        if ((!renderStrokeOrder || !await renderStrokeOrder(diagram.querySelector("svg"), glyph)) && fallback.isConnected) {
+            diagram.style.display = "none";
+            fallback.style.display = "block";
         }
     })();
 </script>

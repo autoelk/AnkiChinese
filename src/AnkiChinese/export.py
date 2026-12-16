@@ -7,6 +7,7 @@ import base64
 import tempfile
 
 from .anki_connect import AnkiConnectError
+from .stroke_order import RENDERER_FILENAME, stroke_order_files
 
 
 NOTE_FIELDS = (
@@ -21,10 +22,6 @@ NOTE_FIELDS = (
     "HSK",
     "Audio",
 )
-
-
-def get_full_path(relative_path):
-    return os.path.join(os.path.dirname(__file__), relative_path)
 
 
 def gen_csv(interface, results, output):
@@ -106,13 +103,15 @@ def gen_anki(interface, results, output):
     output_name = os.path.splitext(os.path.basename(output_path))[0]
     deck = genanki.Deck(2085137232, output_name)
     model = gen_model()
+    results = list(results)
     for data in results:
         deck.add_note(gen_note(model, data))
 
     package = genanki.Package(deck)
     package.media_files.extend(audio_files(results))
-    package.media_files.append(get_full_path("card_template/_CNstrokeorder.ttf"))
-    package.write_to_file(output_path)
+    with tempfile.TemporaryDirectory() as directory:
+        package.media_files.extend(map(str, stroke_order_files(results, directory)))
+        package.write_to_file(output_path)
     if interface:
         interface.print("Finished generating " + output_name + ".apkg")
 
@@ -172,13 +171,19 @@ def update_anki(interface, results, anki, deck_name: str, model_name: str):
         interface.print("Update canceled")
         return
 
+    templates = anki.model_templates(model_name)
+    stroke_notes = results if any(
+        RENDERER_FILENAME in side for template in templates.values() for side in template.values()
+    ) else ()
     apply_update(
-        interface, anki, deck_name, model_name, model_fields, updates, additions, media_paths
+        interface, anki, deck_name, model_name, model_fields, updates, additions, media_paths,
+        stroke_notes=stroke_notes,
     )
 
 
 def apply_update(
-    interface, anki, deck_name, model_name, model_fields, updates, additions, media_paths
+    interface, anki, deck_name, model_name, model_fields, updates, additions, media_paths,
+    *, stroke_notes=(),
 ):
     package_path = None
     applied = 0
@@ -232,17 +237,22 @@ def apply_update(
             package_file.close()
             package.write_to_file(package_path)
 
-        with interface.progress("Uploading audio", len(media_paths), "file") as advance:
-            for media_path in media_paths:
-                with open(media_path, "rb") as media_file:
+        with tempfile.TemporaryDirectory() as directory:
+            upload_paths = list(map(Path, media_paths))
+            if stroke_notes:
+                upload_paths.extend(stroke_order_files(
+                    stroke_notes, directory, existing_names=anki.media_filenames()
+                ))
+            with interface.progress("Uploading media", len(upload_paths), "file") as advance:
+                for media_path in upload_paths:
                     anki.invoke(
                         "storeMediaFile",
-                        filename=os.path.basename(media_path),
-                        data=base64.b64encode(media_file.read()).decode("ascii"),
+                        filename=media_path.name,
+                        data=base64.b64encode(media_path.read_bytes()).decode("ascii"),
                         deleteExisting=False,
                     )
-                applied += 1
-                advance(1)
+                    applied += 1
+                    advance(1)
 
         note_total = len(updates) + len(additions)
         with interface.progress("Applying note updates", note_total, "note") as advance:
